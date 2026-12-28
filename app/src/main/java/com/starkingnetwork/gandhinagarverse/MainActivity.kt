@@ -2,6 +2,7 @@ package com.starkingnetwork.gandhinagarverse
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -13,10 +14,6 @@ import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import androidx.activity.OnBackPressedCallback
-import androidx.appcompat.app.AlertDialog
-import androidx.core.app.ActivityCompat
-import androidx.core.content.ContextCompat
 
 class MainActivity : Activity() {
 
@@ -51,29 +48,16 @@ class MainActivity : Activity() {
         }
 
         webView.webChromeClient = object : WebChromeClient() {
-            override fun onShowCustomView(view: View, callback: CustomViewCallback) {
-                enterImmersiveMode()
-                super.onShowCustomView(view, callback)
-            }
-
-            override fun onHideCustomView() {
-                enterImmersiveMode()
-                super.onHideCustomView()
-            }
-
             override fun onPermissionRequest(request: PermissionRequest) {
                 runOnUiThread {
                     val resources = request.resources.toSet()
-                    val needsAudio = resources.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE)
-                    val needsVideo = resources.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE)
                     val missing = mutableListOf<String>()
-
-                    if (needsAudio && !hasPermission(Manifest.permission.RECORD_AUDIO)) {
-                        missing.add(Manifest.permission.RECORD_AUDIO)
-                    }
-                    if (needsVideo && !hasPermission(Manifest.permission.CAMERA)) {
-                        missing.add(Manifest.permission.CAMERA)
-                    }
+                    if (resources.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE) &&
+                        !hasPermission(Manifest.permission.RECORD_AUDIO)
+                    ) missing.add(Manifest.permission.RECORD_AUDIO)
+                    if (resources.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE) &&
+                        !hasPermission(Manifest.permission.CAMERA)
+                    ) missing.add(Manifest.permission.CAMERA)
 
                     if (missing.isEmpty()) {
                         request.grant(request.resources)
@@ -87,8 +71,7 @@ class MainActivity : Activity() {
                                 pendingWebPermission = null
                             }
                             .setPositiveButton("Continue") { _, _ ->
-                                ActivityCompat.requestPermissions(
-                                    this@MainActivity,
+                                requestPermissions(
                                     missing.toTypedArray(),
                                     permissionRequestCode
                                 )
@@ -105,27 +88,13 @@ class MainActivity : Activity() {
         } else {
             webView.restoreState(savedInstanceState)
         }
-
-        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() {
-                if (webView.canGoBack()) {
-                    webView.goBack()
-                } else {
-                    isEnabled = false
-                    onBackPressedDispatcher.onBackPressed()
-                }
-            }
-        })
     }
 
-    private fun isAllowedGameUrl(uri: Uri): Boolean {
-        return uri.scheme == "https" && uri.host == gameHost
-    }
+    private fun isAllowedGameUrl(uri: Uri): Boolean =
+        uri.scheme == "https" && uri.host == gameHost
 
-    private fun hasPermission(permission: String): Boolean {
-        return ContextCompat.checkSelfPermission(this, permission) ==
-            PackageManager.PERMISSION_GRANTED
-    }
+    private fun hasPermission(permission: String): Boolean =
+        checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
 
     override fun onRequestPermissionsResult(
         requestCode: Int,
@@ -142,6 +111,15 @@ class MainActivity : Activity() {
                 if (allGranted) request.grant(request.resources) else request.deny()
             }
             pendingWebPermission = null
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onBackPressed() {
+        if (::webView.isInitialized && webView.canGoBack()) {
+            webView.goBack()
+        } else {
+            super.onBackPressed()
         }
     }
 
@@ -175,14 +153,14 @@ class MainActivity : Activity() {
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
-        webView.saveState(outState)
+        if (::webView.isInitialized) webView.saveState(outState)
         super.onSaveInstanceState(outState)
     }
 
     override fun onDestroy() {
         pendingWebPermission?.deny()
         pendingWebPermission = null
-        webView.destroy()
+        if (::webView.isInitialized) webView.destroy()
         super.onDestroy()
     }
 }
